@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visualizing Functions</title>
+<style>
+  :root {
+    /* Modal's black and green, with pastels from Modal's design system. */
+    --ink: #040804; --paper: #eef2ee; --strip: #d8f9d9; --cell: #c7d2c6; --pill: #f8ea98;
+    --running: #7fee64; --input: #09af58; --arriving: #63cd93; --accent: #088644;
+    --shadow: #93cef8; --alarm: #dc3636; --muted: #5d5d5d;
+    --display: "Arial Black", "Helvetica Neue", Arial, sans-serif;
+    --sans: "Inter Variable", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden; }
+  body { font: 12px/1.4 var(--sans); color: var(--ink); display: flex; flex-direction: column; }
+
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 18px 32px 0; }
+  h1 { margin: 0 0 7px; font: 900 22px/1 var(--display); letter-spacing: -.5px; text-transform: uppercase; white-space: nowrap; }
+  .caps { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+  #status {
+    display: inline-block; padding: 3px 12px; border: 2px solid var(--ink); border-radius: 20px;
+    background: var(--pill); white-space: nowrap;
+  }
+  #status.live { background: var(--running); }
+  #status.down { background: var(--alarm); color: #fff; }
+  #numbers { display: flex; gap: 30px; }
+  .number { text-align: right; }
+  .number b { display: block; font: 900 30px/1.05 var(--display); letter-spacing: -1px; color: var(--accent); }
+  .number span { color: var(--muted); white-space: nowrap; }
+
+  canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+
+  #controls {
+    display: grid; gap: 0 20px;
+    grid-template-columns: minmax(min-content, 1.15fr) minmax(min-content, 1.7fr) minmax(min-content, 1fr) auto; align-items: stretch;
+    grid-template-areas: "inputs autoscaler concurrency stop" "error error error error";
+    padding: 0 32px 6px;
+  }
+  #controls > section:nth-of-type(1) { grid-area: inputs; }
+  #controls > section:nth-of-type(2) { grid-area: autoscaler; }
+  #controls > section:nth-of-type(3) { grid-area: concurrency; }
+  .card { background: #fff; border: 2px solid var(--ink); border-radius: 14px; box-shadow: 6px 6px 0 var(--shadow); overflow: hidden; min-width: 0; }
+  .head { padding: 8px 14px 6px; border-bottom: 2px solid var(--ink); background: var(--strip); }
+  .head b { font: 900 12px var(--display); letter-spacing: .5px; text-transform: uppercase; }
+  .head span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rows { display: grid; grid-template-columns: auto 1fr 60px; gap: 6px 8px; align-items: center; padding: 10px 14px 12px; }
+  .two { grid-template-columns: auto 1fr 60px auto 1fr 60px; }
+  .rows label { white-space: nowrap; letter-spacing: 1px; }
+  input[type=range] { width: 100%; min-width: 40px; accent-color: var(--accent); height: 14px; margin: 0; }
+  input[type=number] {
+    width: 100%; font: 900 12px var(--display); color: var(--accent); background: #fff;
+    border: 2px solid var(--ink); border-radius: 8px; padding: 2px 6px; text-align: right;
+  }
+  input[type=number]:focus { outline: 0; border-color: var(--accent); }
+  input[type=number]::placeholder { color: var(--muted); }
+  .buttons { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 5px; }
+  .buttons .pill { padding: 2px 9px; }
+  button { font: inherit; color: var(--ink); cursor: pointer; }
+  .pill {
+    background: var(--pill); border: 2px solid var(--ink); border-radius: 20px; padding: 2px 11px;
+    transition: transform .1s, box-shadow .1s;
+  }
+  .pill:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
+  .pill:active { transform: none; box-shadow: none; }
+  button:focus-visible, input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #clear-done { margin-left: 6px; padding: 0 7px; font-size: 9px; }
+  #stop {
+    grid-area: stop; align-self: center; margin: 0 6px 0 4px; padding: 9px 18px; background: var(--alarm); color: #fff;
+    font: 900 18px/1 var(--display); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap;
+    border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); transform: rotate(-2deg);
+    transition: transform .1s, box-shadow .1s;
+  }
+  #stop:hover { transform: rotate(-2deg) translate(-1px, -1px); box-shadow: 6px 6px 0 var(--ink); }
+  #stop:active { transform: rotate(-2deg) translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+  #error { grid-area: error; color: var(--alarm); font-weight: 700; min-height: 17px; margin-top: 10px; }
+
+  /* A narrow window: the numbers move under the title, and the controls take two rows. */
+  @media (max-width: 1360px) {
+    header { flex-wrap: wrap; row-gap: 8px; padding-top: 12px; }
+    #numbers { margin-left: auto; gap: 20px; }
+    .number b { font-size: 22px; }
+    #controls {
+      grid-template-columns: 1fr 1fr auto; row-gap: 14px;
+      grid-template-areas: "inputs concurrency stop" "autoscaler autoscaler stop" "error error error";
+    }
+    #error { margin-top: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Visualizing Functions</h1>
+    <div id="status" class="caps">connecting</div>
+  </div>
+  <div id="numbers">
+    <div class="number"><b id="arriving">0</b><span class="caps">arriving / s</span></div>
+    <div class="number"><b id="queued">0</b><span class="caps">queued</span></div>
+    <div class="number"><b id="containers">0</b><span class="caps" id="containers-label">containers</span></div>
+    <div class="number"><b id="running">0</b><span class="caps">running</span></div>
+    <div class="number"><b id="finishing">0</b><span class="caps">finishing / s</span></div>
+    <div class="number"><b id="done">0</b><span class="caps">done<button type="button" class="pill caps" id="clear-done" title="Set the done count back to zero">clear</button></span></div>
+  </div>
+</header>
+<canvas></canvas>
+<form id="controls" onsubmit="return false">
+  <section class="card">
+    <div class="head"><b>Inputs</b><span>How many arrive, and how long each one runs</span></div>
+    <div class="rows" id="load"></div>
+  </section>
+  <section class="card">
+    <div class="head"><b>Autoscaler</b><span>Applies at once to the running Function</span></div>
+    <div class="rows two" id="autoscaler"></div>
+  </section>
+  <section class="card">
+    <div class="head"><b>Concurrency per container</b><span>A change starts a new set of containers</span></div>
+    <div class="rows" id="concurrency"></div>
+  </section>
+  <button type="button" id="stop" title="Set the arrival rate to zero, clear the queue, and let every container scale down">&#x2715; stop</button>
+  <div id="error" role="alert"></div>
+</form>
+<script>
+const colour = name => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+const INK = colour("ink"), MUTED = colour("muted"), SHADOW = colour("shadow"), CELL = colour("cell");
+const RUNNING = colour("running"), INPUT = colour("input"), ARRIVING = colour("arriving");
+const format = value => Math.round(value).toLocaleString("en-US");
+const element = id => document.getElementById(id);
+
+// ---- talking to the hub ---------------------------------------------------
+
+async function post(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  });
+  element("error").textContent = response.ok ? "" : (await response.json()).detail ?? `The hub answered ${response.status}.`;
+}
+
+// ---- controls -------------------------------------------------------------
+
+// A slider with a number box beside it. The slider covers [min, max] on a curve
+// so that small values get room; the number box accepts anything Modal does.
+function control(parent, {label, min, max, curve = 1, step = 1, blank, send}) {
+  const slider = Object.assign(document.createElement("input"), {type: "range", min: 0, max: 1000, value: 0});
+  const box = Object.assign(document.createElement("input"), {type: "number", min, step, placeholder: blank ?? ""});
+  const name = Object.assign(document.createElement("label"), {textContent: label, className: "caps"});
+  slider.setAttribute("aria-label", label);
+  box.setAttribute("aria-label", label);
+  parent.append(name, slider, box);
+
+  const fromSlider = () => {
+    const raw = min + (max - min) * (slider.value / 1000) ** curve;
+    return Math.round(raw / step) * step;
+  };
+  const toSlider = value => 1000 * (Math.max(0, Math.min(1, (value - min) / (max - min)))) ** (1 / curve);
+  let touched = 0;
+  const changed = () => {
+    touched = performance.now();
+    send(box.value === "" ? null : Number(box.value));
+  };
+  slider.addEventListener("input", () => { box.value = Number(fromSlider().toFixed(2)); touched = performance.now(); });
+  slider.addEventListener("change", changed);
+  box.addEventListener("change", () => { slider.value = toSlider(Number(box.value)); changed(); });
+
+  // Show the hub's value unless this control is in use.
+  return value => {
+    const busy = document.activeElement === box || performance.now() - touched < 1500;
+    if (busy) return;
+    const text = value === null ? "" : String(value);
+    if (box.value !== text) { box.value = text; slider.value = value === null ? 0 : toSlider(value); }
+  };
+}
+
+const show = {
+  rate: control(element("load"), {
+    label: "arrival rate / s", min: 0, max: 1500, curve: 3, send: rate => post("load", {rate: rate ?? 0}),
+  }),
+  seconds: control(element("load"), {
+    label: "each input takes (s)", min: 0.1, max: 30, curve: 2.5, step: 0.1, send: seconds => seconds && post("load", {seconds}),
+  }),
+  min_containers: control(element("autoscaler"), {
+    label: "min containers", min: 0, max: 4000, curve: 3, send: value => post("autoscaler", {min_containers: value ?? 0}),
+  }),
+  max_containers: control(element("autoscaler"), {
+    label: "max containers", min: 1, max: 4000, curve: 3, send: value => value && post("autoscaler", {max_containers: value}),
+  }),
+  buffer_containers: control(element("autoscaler"), {
+    label: "buffer containers", min: 0, max: 4000, curve: 3, send: value => post("autoscaler", {buffer_containers: value ?? 0}),
+  }),
+  scaledown_window: control(element("autoscaler"), {
+    label: "scaledown (s)", min: 2, max: 3600, curve: 4, send: value => value && post("autoscaler", {scaledown_window: value}),
+  }),
+};
+
+const burst = Object.assign(document.createElement("div"), {className: "buttons"});
+element("load").append(Object.assign(document.createElement("label"), {textContent: "burst", className: "caps"}), burst);
+for (const count of [100, 1000, 10000, 100000]) {
+  const button = Object.assign(document.createElement("button"), {type: "button", className: "pill caps", textContent: count < 1000 ? `+${count}` : `+${count / 1000}K`, title: `Create ${format(count)} inputs now`});
+  button.addEventListener("click", () => post("load", {burst: count}));
+  burst.append(button);
+}
+
+element("stop").addEventListener("click", () => post("stop", {}));
+element("clear-done").addEventListener("click", () => post("done/clear", {}));
+
+const concurrency = {max_inputs: 1, target_inputs: null};
+const sendConcurrency = () => post("concurrency", concurrency);
+show.max_inputs = control(element("concurrency"), {
+  label: "max inputs", min: 1, max: 1000, curve: 3,
+  send: value => { if (value) { concurrency.max_inputs = value; sendConcurrency(); } },
+});
+show.target_inputs = control(element("concurrency"), {
+  label: "target inputs", min: 1, max: 1000, curve: 3, blank: "none",
+  send: value => { concurrency.target_inputs = value; sendConcurrency(); },
+});
+
+// ---- the picture, kept current from the hub's updates ---------------------
+
+const containers = new Map();  // the hub's slot number -> {running, cell}
+const cells = [];              // grid cell -> slot of the container drawn there, or null if the cell is free
+const particles = [];          // inputs on the move: {fromX, fromY, toX, toY, age, life, colour}
+const MAX_PARTICLES = 8000;    // beyond this, moves are not drawn; every count stays exact
+let totals = null;             // the hub's latest numbers
+let connected = false;
+let history = [];              // [time, created, finished] over the last second, for the rates
+
+function update(frame) {
+  if (frame.everything) {
+    containers.clear();
+    for (const [slot, , running] of frame.everything) containers.set(slot, {running});
+    pack();
+  }
+  for (const [slot] of frame.joined ?? []) join(slot);
+  for (const [slot, running, started, finished] of frame.changes ?? []) {
+    const container = containers.get(slot);
+    if (!container) continue;
+    if (running < 0) { leave(slot, container); continue; }
+    container.running = running;
+    if (started) fly(started, queueExit, () => cellCentre(container.cell), .4, 0, INPUT);
+  }
+  // Containers that have left leave free cells behind. Once the rest fit a smaller grid, close the gaps.
+  if (tier(Math.max(containers.size, frame.runners)) < tier(cells.length)) pack();
+  // Inputs reach Modal in batches every tenth of a second, so their arrival is spread over one.
+  if (totals && frame.created > totals.created) {
+    fly(frame.created - totals.created, queueEntry, queueSurface, .45, .1, ARRIVING);
+  }
+  totals = frame;
+  const now = performance.now();
+  history.push([now, frame.created, frame.finished]);
+  while (history[0][0] < now - 1000) history.shift();
+  for (const key of ["rate", "seconds"]) show[key](frame[key]);
+  for (const [key, value] of Object.entries(frame.autoscaler)) show[key](value);
+  for (const [key, value] of Object.entries(frame.concurrency)) { show[key](value); concurrency[key] = value; }
+}
+
+function fly(count, from, to, life, spread, colour) {
+  for (let i = 0; i < count && particles.length < MAX_PARTICLES; i++) {
+    const [fromX, fromY] = from(), [toX, toY] = to();
+    particles.push({fromX, fromY, toX, toY, age: -Math.random() * spread, life, colour});
+  }
+}
+
+const source = new EventSource("frames");
+source.onopen = () => { connected = true; };
+source.onerror = () => { connected = false; };
+source.onmessage = event => update(JSON.parse(event.data));
+
+// ---- layout ---------------------------------------------------------------
+
+const canvas = document.querySelector("canvas");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0;
+let layout = null;
+let unit = 1;  // inputs one queue dot stands for
+
+function resize() {
+  const ratio = devicePixelRatio || 1;
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = W * ratio; canvas.height = H * ratio;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+// The grid grows and shrinks in steps, so cells do not resize with every container.
+const TIERS = [16, 36, 64, 100, 196, 400, 900, 1600, 2500, 4096];
+const tier = count => TIERS.find(size => size >= count) ?? count;
+
+// A new container is drawn in the first free cell. A slot already on the page keeps its cell:
+// the first update after connecting can repeat containers that the snapshot listed.
+function join(slot) {
+  if (containers.has(slot)) return;
+  const free = cells.indexOf(null);
+  const cell = free < 0 ? cells.length : free;
+  cells[cell] = slot;
+  containers.set(slot, {running: 0, cell});
+}
+
+function leave(slot, container) {
+  containers.delete(slot);
+  cells[container.cell] = null;
+  while (cells.length && cells.at(-1) === null) cells.pop();
+}
+
+// Draw the containers in the first cells of the grid, with no free cells between them.
+function pack() {
+  cells.length = 0;
+  for (const [slot, container] of containers) {
+    container.cell = cells.length;
+    cells.push(slot);
+  }
+}
+
+function measure(cellsNeeded) {
+  const top = 50, bottom = H - 46;
+  const pitch = 6;
+  const queue = {x: W * .1, y: top, width: Math.floor(W * .2 / pitch) * pitch, height: Math.floor((bottom - top) / pitch) * pitch, pitch};
+  queue.columns = queue.width / pitch;
+  queue.capacity = queue.columns * (queue.height / pitch);
+
+  const area = {x: W * .42, y: top - 10, width: W * .58 - 38, height: bottom - top + 26};
+  const count = tier(cellsNeeded);
+  const columns = Math.ceil(Math.sqrt(count * area.width / area.height));
+  const size = Math.min(44, area.width / columns, area.height / Math.ceil(count / columns));
+  layout = {queue, grid: {...area, columns, size}};
+}
+
+measure(1);  // updates can arrive before the first drawing
+
+function cellCorner(cell) {
+  const {x, y, columns, size} = layout.grid;
+  return [x + (cell % columns) * size, y + Math.floor(cell / columns) * size];
+}
+
+function cellCentre(cell) {
+  const [x, y] = cellCorner(cell);
+  return [x + layout.grid.size / 2, y + layout.grid.size / 2];
+}
+
+// The height of the top of the dots in the queue.
+function queueLevel() {
+  const {y, height, pitch, columns, capacity} = layout.queue;
+  const rows = Math.ceil(Math.min(totals?.queued ?? 0, capacity * unit) / unit / columns);
+  return y + height - rows * pitch;
+}
+
+// Arriving inputs come in level from the left edge and land on top of the dots;
+// starting inputs leave from the right side of the queue at the same height.
+const jitter = () => (Math.random() - .5) * 14;
+const queueEntry = () => [0, queueLevel() - 8 + jitter()];
+const queueSurface = () => [layout.queue.x + Math.random() * layout.queue.width, queueLevel() - 2];
+const queueExit = () => [layout.queue.x + layout.queue.width + 12, queueLevel() - 8 + jitter()];
+
+// ---- drawing --------------------------------------------------------------
+
+// Small spaced capitals, as on the page's own labels.
+function caption(string, x, y, align = "left") {
+  ctx.font = '700 10px "Helvetica Neue", Helvetica, Arial, sans-serif';
+  ctx.letterSpacing = "1.5px";
+  ctx.textAlign = align;
+  ctx.fillStyle = MUTED;
+  ctx.fillText(string.toUpperCase(), x, y);
+}
+
+// A heavy title with a square bullet in front of it.
+function heading(string, x, y) {
+  ctx.fillStyle = RUNNING;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.fillRect(x, y - 10, 10, 10);
+  ctx.strokeRect(x, y - 10, 10, 10);
+  ctx.font = '900 12px "Arial Black", "Helvetica Neue", Arial, sans-serif';
+  ctx.letterSpacing = "1px";
+  ctx.textAlign = "left";
+  ctx.fillStyle = INK;
+  ctx.fillText(string.toUpperCase(), x + 18, y);
+}
+
+function drawQueue() {
+  const {x, y, width, height, pitch, columns, capacity} = layout.queue;
+  const queued = totals.queued;
+  // One dot is 1 input until the queue outgrows the box, then 10, 100, and so on.
+  while (queued > capacity * unit) unit *= 10;
+  while (unit > 1 && queued < capacity * unit / 10 * .7) unit /= 10;
+
+  // A white card with an ink outline and a hard shadow, like the cards of controls below.
+  ctx.fillStyle = SHADOW;
+  ctx.beginPath();
+  ctx.roundRect(x - 4, y - 4, width + 20, height + 20, 12);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x - 10, y - 10, width + 20, height + 20, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  heading("queue", x - 10, y - 20);
+  caption(unit === 1 ? "1 dot = 1 input" : `1 dot = ${format(unit)} inputs`, x + width + 10, y - 20, "right");
+  if (totals.waiting) caption(`${format(totals.waiting)} not yet accepted by Modal`, x - 10, y + height + 34);
+
+  const dots = Math.ceil(queued / unit);
+  const fullRows = Math.floor(dots / columns);
+  ctx.fillStyle = INPUT;
+  for (let row = 0; row <= fullRows; row++) {
+    const count = row < fullRows ? columns : dots - fullRows * columns;
+    const top = y + height - (row + 1) * pitch;
+    for (let column = 0; column < count; column++) ctx.fillRect(x + column * pitch + 1, top + 1, pitch - 2, pitch - 2);
+  }
+}
+
+function drawContainers(time) {
+  const {size} = layout.grid;
+  // Large cells are drawn as stickers: rounded, outlined in ink, with a hard shadow.
+  const outlined = size > 12, shadowed = size > 20;
+  const gap = shadowed ? 7 : outlined ? 3 : size > 5 ? 1 : .5;
+  const inner = size - gap;
+  const radius = outlined ? Math.min(6, inner / 5) : 0;
+  const maxInputs = totals.concurrency.max_inputs;
+  heading("containers", layout.grid.x, layout.grid.y - 10);
+
+  const shadow = new Path2D(), body = new Path2D(), lit = new Path2D();
+  for (const container of containers.values()) {
+    const [x, y] = cellCorner(container.cell);
+    if (shadowed) shadow.roundRect(x + 3, y + 3, inner, inner, radius);
+    body.roundRect(x, y, inner, inner, radius);
+    if (container.running) {
+      // The green part of a cell is the share of its input concurrency in use, filled from the bottom.
+      const height = inner * Math.min(1, container.running / maxInputs);
+      const upper = Math.max(0, radius - (inner - height)), lower = Math.min(radius, height);
+      lit.roundRect(x, y + inner - height, inner, height, [upper, upper, lower, lower]);
+    }
+  }
+  ctx.fillStyle = SHADOW;
+  ctx.fill(shadow);
+  ctx.fillStyle = CELL;
+  ctx.fill(body);
+  ctx.fillStyle = RUNNING;
+  ctx.fill(lit);
+  if (outlined) {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = shadowed ? 2 : 1.25;
+    ctx.stroke(body);
+  }
+
+  // Containers Modal has counted but that have not connected yet are still starting.
+  let starting = Math.max(0, totals.runners - containers.size);
+  ctx.globalAlpha = .45 + .35 * Math.sin(time * 8);
+  ctx.strokeStyle = outlined ? INK : INPUT;
+  ctx.lineWidth = outlined ? 1.5 : Math.min(1, size / 6);
+  if (outlined) ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  for (let cell = 0; starting > 0; cell++) {
+    if (cells[cell] != null) continue;
+    const [x, y] = cellCorner(cell);
+    ctx.roundRect(x + .5, y + .5, inner - 1, inner - 1, radius);
+    starting--;
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 1;
+}
+
+function drawParticles(elapsed) {
+  const streaks = {[ARRIVING]: new Path2D(), [INPUT]: new Path2D()};
+  let kept = 0;
+  for (const particle of particles) {
+    particle.age += elapsed;
+    if (particle.age >= particle.life) continue;
+    particles[kept++] = particle;
+    if (particle.age < 0) continue;
+    const at = progress => {
+      const eased = progress * progress * (3 - 2 * progress);
+      return [particle.fromX + (particle.toX - particle.fromX) * eased, particle.fromY + (particle.toY - particle.fromY) * eased];
+    };
+    const head = particle.age / particle.life;
+    const [x, y] = at(head), [tailX, tailY] = at(Math.max(0, head - .06));
+    streaks[particle.colour].moveTo(tailX, tailY);
+    streaks[particle.colour].lineTo(x, y);
+  }
+  particles.length = kept;
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  for (const [colour, path] of Object.entries(streaks)) {
+    ctx.strokeStyle = colour;
+    ctx.stroke(path);
+  }
+  ctx.lineWidth = 1;
+}
+
+function showNumbers() {
+  const starting = Math.max(0, totals.runners - containers.size);
+  let running = 0;
+  for (const container of containers.values()) running += container.running;
+  const [since, createdThen, finishedThen] = history[0];
+  const span = Math.max(.001, (performance.now() - since) / 1000);
+  element("arriving").textContent = format((totals.created - createdThen) / span);
+  // The done count can be set back to zero, which must not show as a negative rate.
+  element("finishing").textContent = format(Math.max(0, totals.finished - finishedThen) / span);
+  element("queued").textContent = format(totals.queued);
+  element("containers").textContent = format(containers.size);
+  element("containers-label").textContent = starting ? `containers, ${format(starting)} starting` : "containers";
+  element("running").textContent = format(running);
+  element("done").textContent = format(totals.finished);
+  element("status").textContent = connected ? "live from Modal" : "reconnecting";
+  element("status").classList.toggle("live", connected);
+  element("status").classList.toggle("down", !connected);
+}
+
+let previous = performance.now();
+function draw(now) {
+  const elapsed = Math.min(.1, (now - previous) / 1000);
+  previous = now;
+  ctx.clearRect(0, 0, W, H);
+  if (totals) {
+    measure(Math.max(cells.length, totals.runners, 1));
+    drawQueue();
+    drawContainers(now / 1000);
+    drawParticles(elapsed);
+    showNumbers();
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
