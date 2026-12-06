@@ -6,9 +6,9 @@ containers start, inputs run.
 ![The page: a queue of inputs on the left, a grid of containers on the right, and sliders below](screenshot.webp)
 
 This is a personal learning tool, not production software. Deploy it, play with
-it for a few minutes, then shut it down. Do not leave it running and do not
-share the page: anyone who can reach it can start thousands of containers on
-your account.
+it for a few minutes, then shut it down. Nothing limits the sliders, so they can
+start thousands of containers on your account. The page only works with your
+proxy token, so keep that token to yourself.
 
 ## Run
 
