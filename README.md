@@ -24,7 +24,8 @@ export MODAL_PROXY_TOKEN_SECRET=ws-...
 python open.py
 ```
 
-Open <http://localhost:8765>.
+Open the address it prints, <http://localhost:8765> by default. To use another
+port, pass it: `python open.py 9000`.
 
 ## Stop
 
