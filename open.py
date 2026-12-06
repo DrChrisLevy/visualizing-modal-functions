@@ -65,6 +65,8 @@ class Forwarder(BaseHTTPRequestHandler):
 
 
 def main():
+    if not {"MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"} <= os.environ.keys():
+        sys.exit("Set MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET first. The top of this file says how.")
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
     url = modal.Function.from_name(app.name, "web").get_web_url()
     Forwarder.app_host = urlparse(url).netloc
