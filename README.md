@@ -1,7 +1,4 @@
-# Visualizing Functions
-
-Watch a [Modal](https://modal.com) Function work, live: inputs queue up,
-containers start, inputs run.
+# Visualizing Modal Functions
 
 ![The page: a queue of inputs on the left, a grid of containers on the right, and sliders below](screenshot.webp)
 
