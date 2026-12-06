@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizing Modal Functions</title>
+<title>Visualizing Functions</title>
 <style>
   :root {
     /* Modal's black and green, with pastels from Modal's design system. */
@@ -18,14 +18,14 @@
   body { font: 12px/1.4 var(--sans); color: var(--ink); display: flex; flex-direction: column; }
 
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 18px 32px 0; }
-  .title { display: flex; align-items: center; gap: 14px; margin-bottom: 7px; }
-  h1 { margin: 0; font: 900 22px/1 var(--display); letter-spacing: -.5px; text-transform: uppercase; white-space: nowrap; }
+  h1 { margin: 0 0 7px; font: 900 22px/1 var(--display); letter-spacing: -.5px; text-transform: uppercase; white-space: nowrap; }
   .caps { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
-  /* Shown only while the page has no connection to the app. */
   #status {
-    padding: 3px 12px; border: 2px solid var(--ink); border-radius: 20px;
-    background: var(--alarm); color: #fff; white-space: nowrap;
+    display: inline-block; padding: 3px 12px; border: 2px solid var(--ink); border-radius: 20px;
+    background: var(--pill); white-space: nowrap;
   }
+  #status.live { background: var(--running); }
+  #status.down { background: var(--alarm); color: #fff; }
   #numbers { display: flex; gap: 30px; }
   .number { text-align: right; }
   .number b { display: block; font: 900 30px/1.05 var(--display); letter-spacing: -1px; color: var(--accent); }
@@ -92,9 +92,9 @@
 </head>
 <body>
 <header>
-  <div class="title">
-    <h1>Visualizing Modal Functions</h1>
-    <div id="status" class="caps" hidden>reconnecting</div>
+  <div>
+    <h1>Visualizing Functions</h1>
+    <div id="status" class="caps">connecting</div>
   </div>
   <div id="numbers">
     <div class="number"><b id="arriving">0</b><span class="caps">arriving / s</span></div>
@@ -264,8 +264,9 @@ function fly(count, from, to, life, spread, colour) {
 }
 
 const source = new EventSource("frames");
-source.onopen = () => { element("status").hidden = true; };
-source.onerror = () => { element("status").hidden = false; };
+const showStatus = (text, state) => Object.assign(element("status"), {textContent: text, className: `caps ${state}`});
+source.onopen = () => showStatus("live from Modal", "live");
+source.onerror = () => showStatus("reconnecting", "down");
 source.onmessage = event => update(JSON.parse(event.data));
 
 // ---- layout ---------------------------------------------------------------
