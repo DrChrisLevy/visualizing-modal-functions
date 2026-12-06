@@ -1,6 +1,6 @@
 # Visualizing Modal Functions
 
-![The page: a queue of inputs on the left, a grid of containers on the right, and sliders below](screenshot.webp)
+![Inputs fill a queue on the left and flow into a growing grid of containers on the right, with sliders below](demo.gif)
 
 This is a personal learning tool, not production software. Deploy it, play with
 it for a few minutes, then shut it down. Nothing limits the sliders, but each
